@@ -1,0 +1,40 @@
+In this section I will cover some of the decisions I made with an emphasis on why I made them. Much of this information is also contained within the pipeline flow charts with an emphasis on what was done and some information on why it was done. A general note: this pipeline is completely autonomous and is so due to the array job id and -hold_jid qsub option features of the University of Iowa's (UIowa) High Performance Computing (HPC) Neon Cluster.
+
+1. Choosing genome vs. proteome for MGG: <br>
+Our task was to annotate the function of MGG genes/proteins as if it was new and undiscovered. Since our focus was on the expressed functionality of these sequences, I elected to use the proteome sequences thereby short-cutting issues with unexpressed gene regions due to a variety of issues that can occur during the transcription and translation processes. Since the proteins are ultimately what is expressed functionally, it was a more efficient use of time to use the MGG proteome over the MGG genome.
+
+1. Finding factors <br>
+To allow for flexibility, I chose to use a factoring script that found all factor pairs given a number. The first factor pair is used to parallelize the analyzing process in the BLASTP and filter-functional-name-calling steps. If the number of sequences in the proteome is prime (let's call it P), then the factoring script finds a factorable number larger than the prime number of sequences and uses its factors, let's call it P+n. The result of the following split function is a set of files M with N sequences, except for the last file which will have N - (P - n) sequences. This way, even prime numbers of sequences may be parallelized systemically and all of the sequences are written to files.
+
+1. Splitting up the proteome for parallelization <br>
+The pipeline splits up the originally large proteome file (515 sequences) for MGG in order to implement parallelization with the intended purpose of improving the human-relevant completion time. Additionally, since this would be run on University of Iowa's Neon HPC system of which has high demand, breaking up the large file allowed for many smaller processes to be run in whatever ques were available. This parallelization strategy also avoided long runtimes on large memory compute nodes. Finally, an additional level of parallelization was introduced during the BLASTP runs by using 4 threads to run BLASTP; more on this later. These two parallelization strategies amounted to many relatively quick runs across multiple queues finally resulting in full MGG proteome runs completing in 20-30 minutes.
+
+1. BLASTP <br>
+As described previously and in the flow charts, BLASTP was run on each of the 103 files containing 5 sequences each. Each BLASTP process was independent of the others resulting in 103 output files. This allowed for BLASTP processes of varying runtimes to complete safely without complicated message passing interfaces (MPIs). 
+<br><br>
+The BLASTP's were run as an array over the 103 files allowing for a single job id to be used to reference them all. This job id stalls later BLASTP reliant-processes until all BLASTP processes were completed. However, the next step is also parallelized for 103 files and each duplicate filtering and functional name calling process is also independent. This wait is an inefficiency that, upon future revision, will be changed so that the filtering and function naming process is integrated with the BLASTP process. However, due to the nature of the development cycles I have completed for this project and time constraints, I have not been able to implement this at this moment. As it is, the filter and functional naming processes must wait for all BLASTP's to complete before proceeding. 
+<br><br>
+All BLASTP output files have a ".out" extension appended to each files' original ".faa" extension. These naming conventions are critical in the organization of the data for later amalgamation processes.
+<br><br>
+Finally, below are the options chosen to run BLASTP with and supporting logic. Any other options provided by BLASTP were either incompatible with functions used or unnecessary for this step of processing (for example, the lax e value below).
+<br><br>
+The options below follow this format: the option: the value for this option | reasoning.
+<br><br>
+-query: <1 of the 103 .faa files> | This option allows for a file containing a list of queries in fasta format to be passed into BLASTP. Using this batch functionality of BLASTP allowed for analysis in batches, instead of each sequence passed in individually, and allowed for the use of BLASTP's own parallelization processes (see -num_thread).
+<br><br>
+-out: <file#.faa.out> | This option allows for a specification of where the batched BLASTP output should be written to. This option allowed me to specify naming conventions that allowed for improved amalgamation processes later in the pipeline.
+<br><br>
+-max_target_seqs: 500 | Due to the simplistic nature of MGG, we can expect an exorbitant amount of matches with high e values. We anticipate this by keeping only the top 500 sequences decreasing later computation time that would have been spent writing, reading, and filtering results later in the pipeline. It is also important to note that this project was to find the highest quality match and annotate the MGG sequence with that match's functional name. Therefore, no composite of many functional names is required allowing us to keep restrict the max number of output sequences as we do here.
+<br><br>
+-outfmt: 7 | Output format 7 was chosen because it was tab delimited, but as opposed to outfmt 6, it includes a header and a footer section. While the header was not of much use for this project, the footer was later used to verify that the BLASP process had been completed successfully and not cutoff mid run. This kind of event is much more difficult to detect with outfmt 6.
+<br><br>
+-evalue: 0.001 | E values are measures of the likelihood of the query-target match occurring by random. The smaller the e value the more narrow your selection of matches. I used this rather lax e value to capture more matches between MGG and other species. If an evalue is too stringent, this may provide only a narrow subset of results from the BLASTP process. However, in later filtering steps, other measures are used to filter, including a smaller e value, to make decisions. This later filtering process allows for a wider e value filter here to be used without sacrificing quality of matches.
+<br><br>
+-num_threads: 4 | Using 4 threads, on a requested 4 cores via the job submission system of UIowa's HPC Neon system, allows for a great speed up as opposed to 1 thread on x number of cores. This option allows for an increased speed up in real-world time to completion for each individual BLASTP process run. 4, as opposed to larger numbers of threads, was chosen because requesting 4 cores from Neon to run 4 threads can make use of any nodes and take up slots in many queues without need of special high memory nodes or a great amount of free slots on the compute node. Additionally, I found that by using 4 threads on 4 cores, allowed for the entire functional annotation pipeline to complete noticeably faster than other fewer thread-core options; the current state of the pipeline can complete within 20-30 minutes. However, this difference is a rough time estimate, as I have not actually benchmarked it and implemented exact time measurements for comparison.
+<br><br>
+1. Filtering BLASTP results:<br>
+This filtering step waits until all of the BLASTP processing has completed via the array job id kept by the UIowa HPC Neon system. Similar toe the BLASTP parallelization, the filtering processes are independent and parallelized to decrease real-time processing time. Below is a detailed list of what metrics were used for filtering with the reasoning behind them.
+<br><br>
+The below follow this format: the metric: threshold or value | reasoning.
+<br><br>
+- 
