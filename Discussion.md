@@ -51,4 +51,23 @@ A Caveat: Upon manually inspecting the results, it was found that other MGG acce
 <br><br>
 An Improvement: Currently, the 1st-best match that passes all of the filters is used for functional naming and all other matches are assumed to be inferior. This however may not be true for some edge cases where two sequences are very similar or match the query sequence more closely along different metrics. For these cases, a composite scoring system should be implemented to accurately compare these edge case query-matched targets. However, due to time restrictions and the scope of this project, this improvement in filtering logic was not implemented. However, it should be in future revisions.
 <br><br>
+Once the 1st-best matches are found for each of the 5 queries in each of the 103 files, their accession ids are written to a file (.faa.out.matches) with similar naming conventions as previously used for the same reasons as stated before. Additionally, the queries with filtered 1st-best matches have their accession ids written to a separate file (.faa.out.mqueries). These two files, and one other (see below) are used in final output assembly.
+<br><br>
+1. Functional naming:<br>
+Once the 1st-best matches are written to the .faa.out.matches file, the pipeline gets their functional names using blastdbcmd. Each of these runs is parallelized and run directly after the filtering step in that pathway, meaning that there is not waiting for other files to be filtered before the functional naming occurs. This saves computation time. Below are the options used when running the blastdbcmd.
+<br><br>
+The options below follow this format: the option: the value for this option | reasoning.
+<br><br>
+-db: <path to refseq_protein> | This frozen snapshot of the refseq database is supplied for the class and resides in the class shared directory on Neon. This is the same database used when running BLASTP.
+<br><br>
+-dbtype: prot | Since the queries and matches are all proteins, this blastdbcmd call only considers the protein functional names associated with the matched accession ids.
+<br><br>
+-entry_batch: <the .faa.out.matches file> | This option is used so the the blastdbcmd may be run on each of the matches sequentially, preserving the order maintained by the .matches and .mqueries files.
+<br><br>
+-out: <a .faa.out.fxnames filename> | This option is used to specify the output file for the blastdbcmd and keeps with the naming conventions previously mentioned for final result compilation later in the pipeline.
+<br><br>
+-outfmt: %t | The %t format returns a set of only the functional names, of the passed in matches of the input file and outputs them in the same order as the input file.
+<br><br>
+-target_only: | This option takes no arguments and specifies that only information about each individual accession id be returned.
+<br><br>
 1. 
